@@ -1,0 +1,121 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+# A new push cancels the build still running for the same branch.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build core and run tests
+        run: |
+          sudo apt-get install -y liblzma-dev libssl-dev zlib1g-dev >/dev/null
+          make -j4 && ./tests/run.sh
+
+  ios:
+    runs-on: ${{ vars.IOS_RUNNER || 'macos-26-intel' }}
+    timeout-minutes: 60
+    env:
+      SPM_DIR: ${{ github.workspace }}-cache/spm
+      DD_DIR: ${{ github.workspace }}-cache/dd
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Select Xcode
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app | grep -v -i beta | sort -V | tail -1)
+          sudo xcode-select -s "$X"
+          xcodebuild -version
+
+      - name: Cache Rust bridge
+        uses: actions/cache@v4
+        with:
+          path: rust/sayoidev/target
+          key: rust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust/sayoidev/Cargo.lock', 'rust/sayoidev/src/**', 'rust/sayoidev/Cargo.toml') }}
+          restore-keys: rust-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Cache Swift packages
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.SPM_DIR }}
+          key: spm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Zsign/Package.swift') }}
+          restore-keys: spm-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Cache DerivedData
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.DD_DIR }}
+          key: dd-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Zsign/Package.swift') }}-${{ github.sha }}
+          restore-keys: |
+            dd-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Zsign/Package.swift') }}-
+            dd-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Build the idevice bridge (Rust)
+        run: |
+          rustup target add aarch64-apple-ios
+          cd rust/sayoidev
+          IPHONEOS_DEPLOYMENT_TARGET=16.0 cargo build --release --target aarch64-apple-ios
+          ls -la target/aarch64-apple-ios/release/libsayoidev.a
+
+      - name: Generate project (XcodeGen release, no brew)
+        run: |
+          curl -fsSL -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen
+          /tmp/xcodegen/xcodegen/bin/xcodegen generate
+
+      - name: Resolve packages (with retries)
+        run: |
+          for i in 1 2 3 4 5; do
+            xcodebuild -resolvePackageDependencies -project FuckmmwStore.xcodeproj -scheme FuckmmwStore \
+              -clonedSourcePackagesDirPath "$SPM_DIR" -skipPackagePluginValidation && exit 0
+            echo "retry $i"; sleep $((i * 15))
+          done
+          exit 1
+
+      - name: Build (iOS only)
+        run: |
+          set -o pipefail
+          xcodebuild -project FuckmmwStore.xcodeproj -scheme FuckmmwStore -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath "$DD_DIR" -clonedSourcePackagesDirPath "$SPM_DIR" -skipPackagePluginValidation \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            DEBUG_INFORMATION_FORMAT=dwarf COMPILER_INDEX_STORE_ENABLE=NO \
+            build 2>&1 | tee build.log | grep -E "error:|BUILD" || true
+          grep -q "BUILD SUCCEEDED" build.log
+          test -f "$DD_DIR/Build/Products/Release-iphoneos/FuckmmwStore.app/Info.plist"
+
+      - name: Errors
+        if: failure()
+        run: grep -E "error:" -A3 build.log | head -150
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -R "$DD_DIR/Build/Products/Release-iphoneos/FuckmmwStore.app" Payload/
+          zip -qry FuckmmwStore.ipa Payload
+          ls -la FuckmmwStore.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FuckmmwStore-unsigned
+          path: FuckmmwStore.ipa
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: FuckmmwStore.ipa
