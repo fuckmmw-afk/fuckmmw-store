@@ -83,6 +83,7 @@ extension RootView {
                     .badge(state.downloads.count)
                 Tab(value: 2, role: .search) { SearchView() }
             }
+            .minimizingTabBar()
         } else {
             TabView(selection: $state.tab) {
                 StoreView()

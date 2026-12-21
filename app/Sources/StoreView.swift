@@ -187,7 +187,7 @@ struct FeaturedCard: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .background(.ultraThinMaterial)
+        .liquidGlass(Rectangle())
         .environment(\.colorScheme, .dark)
     }
 }

@@ -135,7 +135,19 @@ struct GetButton: View {
         Task { await state.get(app) }
     }
 
-    func capsule(_ title: String, action: @escaping () -> Void) -> some View {
+    @ViewBuilder func capsule(_ title: String, action: @escaping () -> Void) -> some View {
+        if prominent {
+            Button(action: action) {
+                Text(title).font(.subheadline.weight(.bold)).lineLimit(1)
+                    .padding(.horizontal, 10).padding(.vertical, 2).frame(minWidth: 60)
+            }
+            .prominentGlassButton()
+        } else {
+            plainCapsule(title, action: action)
+        }
+    }
+
+    func plainCapsule(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
                 .font(.subheadline.weight(.bold))

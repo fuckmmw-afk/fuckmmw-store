@@ -25,7 +25,7 @@ jobs:
           make -j4 && ./tests/run.sh
 
   ios:
-    runs-on: ${{ vars.IOS_RUNNER || 'macos-26-intel' }}
+    runs-on: ${{ vars.IOS_RUNNER || 'xcode-27' }}
     timeout-minutes: 60
     env:
       SPM_DIR: ${{ github.workspace }}-cache/spm
@@ -37,7 +37,7 @@ jobs:
 
       - name: Select Xcode
         run: |
-          X=$(ls -d /Applications/Xcode_26*.app | grep -v -i beta | sort -V | tail -1)
+          X=$(ls -d /Applications/Xcode_27*.app | grep -v -i beta | sort -V | tail -1)
           sudo xcode-select -s "$X"
           xcodebuild -version
 
@@ -66,6 +66,7 @@ jobs:
 
       - name: Build the idevice bridge (Rust)
         run: |
+          command -v rustup >/dev/null || { curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal; . "$HOME/.cargo/env"; }
           rustup target add aarch64-apple-ios
           cd rust/sayoidev
           IPHONEOS_DEPLOYMENT_TARGET=16.0 cargo build --release --target aarch64-apple-ios

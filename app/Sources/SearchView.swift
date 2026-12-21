@@ -7,6 +7,11 @@ struct SearchView: View {
     @State private var path = NavigationPath()
     @AppStorage("recentSearches") private var recentRaw = ""
 
+    var searchPlacement: SearchFieldPlacement {
+        if #available(iOS 26.0, *) { return .automatic }
+        return .navigationBarDrawer(displayMode: .always)
+    }
+
     var recent: [String] { recentRaw.split(separator: "\n").map(String.init) }
 
     func remember(_ q: String) {
@@ -52,7 +57,7 @@ struct SearchView: View {
             }
             .navigationTitle(L("Search"))
             .toolbar { ToolbarItem(placement: .navigationBarTrailing) { AccountButton() } }
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: L("Apps, tweaks and more"))
+            .searchable(text: $query, placement: searchPlacement, prompt: L("Apps, tweaks and more"))
             .autocorrectionDisabled()
             .onSubmit(of: .search) { remember(query) }
             .onAppear {

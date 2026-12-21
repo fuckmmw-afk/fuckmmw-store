@@ -141,7 +141,7 @@ struct ToastView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .background(Capsule().fill(Theme.gradient).shadow(color: Color.black.opacity(0.18), radius: 14, y: 6))
+        .liquidGlass(Capsule(), tint: Theme.coral)
         .padding(.horizontal, 20)
     }
 }
@@ -154,7 +154,42 @@ struct ShareSheet: UIViewControllerRepresentable {
     func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
 }
 
+@available(iOS 26.0, *)
+func storeGlass(tint: Color?, interactive: Bool) -> Glass {
+    var g = Glass.regular
+    if let t = tint { g = g.tint(t) }
+    if interactive { g = g.interactive() }
+    return g
+}
+
 extension View {
+    /// Liquid Glass (iOS 26/27) in any shape; a material on older systems.
+    @ViewBuilder func liquidGlass<S: Shape>(_ shape: S, tint: Color? = nil, interactive: Bool = false) -> some View {
+        if #available(iOS 26.0, *) {
+            self.glassEffect(storeGlass(tint: tint, interactive: interactive), in: shape)
+        } else {
+            self.background(tint.map { AnyShapeStyle($0.opacity(0.85)) } ?? AnyShapeStyle(.ultraThinMaterial), in: shape)
+        }
+    }
+
+    /// The App Store's blue Get button: prominent Liquid Glass on iOS 26+.
+    @ViewBuilder func prominentGlassButton() -> some View {
+        if #available(iOS 26.0, *) {
+            self.buttonStyle(.glassProminent)
+        } else {
+            self.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+        }
+    }
+
+    /// Bars shrink while scrolling down, as in the App Store on iOS 26/27.
+    @ViewBuilder func minimizingTabBar() -> some View {
+        if #available(iOS 26.0, *) {
+            self.tabBarMinimizeBehavior(.onScrollDown)
+        } else {
+            self
+        }
+    }
+
     @ViewBuilder func glassy() -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
