@@ -115,7 +115,7 @@ targets:
   CydiaSubstrate:
     type: framework
     platform: iOS
-    deploymentTarget: "12.0"
+    deploymentTarget: "15.0"
     sources:
       - path: hook/SayoHook.c
     info:
@@ -127,7 +127,7 @@ targets:
         CFBundlePackageType: FMWK
         CFBundleShortVersionString: "1.0"
         CFBundleVersion: "1"
-        MinimumOSVersion: "12.0"
+        MinimumOSVersion: "15.0"
     settings:
       base:
         PRODUCT_NAME: CydiaSubstrate
